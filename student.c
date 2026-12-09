@@ -9,30 +9,13 @@ struct Student {
     int id;
     char name[50];
     int course_id;
-    char address[100];
-    char program[30];
-    int age;
-    int semester;
+    int year;
     char phone[15];
 };
 
 struct Student students[MAX_STUDENTS];
 int studentCount = 0;
 
-MYSQL *conn = NULL;
-
-void clearInput()
-{
-    int ch;
-    while ((ch = getchar()) != '\n' && ch != EOF);
-}
-
-void readLine(char str[], int size)
-{
-    fgets(str, size, stdin);
-
-    str[strcspn(str, "\n")] = '\0';
-}
 
 int findStudentIndex(int id) {
     for (int i = 0; i < studentCount; i++) {
@@ -46,10 +29,7 @@ void printStudent(struct Student *s) {
     printf("\nID          : %d\n", s->id);
     printf("Name        : %s\n", s->name);
     printf("Course ID   : %d\n", s->course_id);
-    printf("Address     : %s\n", s->address);
-    printf("Program     : %s\n", s->program);
-    printf("Age         : %d\n", s->age);
-    printf("Semester    : %d\n", s->semester);
+    printf("year         : %d\n", s->year);
     printf("Phone       : %s\n", s->phone);
 }
 
@@ -83,7 +63,7 @@ void loadStudents() {
 
     studentCount = 0;
 
-    if (mysql_query(conn, "SELECT id, name, course_id, address, program, age, semester, phone FROM student")) {
+    if (mysql_query(conn, "SELECT id, name, course_id,year, phone FROM student")) {
         printf("MySQL Error: %s\n", mysql_error(conn));
         return;
     }
@@ -104,11 +84,8 @@ void loadStudents() {
         students[studentCount].id = atoi(row[0]);
         snprintf(students[studentCount].name, sizeof(students[studentCount].name), "%s", row[1] ? row[1] : "");
         students[studentCount].course_id = atoi(row[2]);
-        snprintf(students[studentCount].address, sizeof(students[studentCount].address), "%s", row[3] ? row[3] : "");
-        snprintf(students[studentCount].program, sizeof(students[studentCount].program), "%s", row[4] ? row[4] : "");
-        students[studentCount].age = atoi(row[5]);
-        students[studentCount].semester = atoi(row[6]);
-        snprintf(students[studentCount].phone, sizeof(students[studentCount].phone), "%s", row[7] ? row[7] : "");
+        students[studentCount].year = atoi(row[3]);
+        snprintf(students[studentCount].phone, sizeof(students[studentCount].phone), "%s", row[4] ? row[4] : "");
 
         studentCount++;
     }
@@ -123,8 +100,6 @@ void addStudent() {
 
     char query[1000];
     char name[101];
-    char address[201];
-    char program[61];
     char phone[21];
 
     printf("\nEnter Student ID: ");
@@ -148,32 +123,25 @@ void addStudent() {
     scanf("%d", &s.course_id);
     clearInput();
 
-    printf("Enter Address: ");
-    readLine(s.address, sizeof(s.address));
+    int cr = courseIdExists(s.course_id);
+      if (cr == -1) return;
+      if (cr == 0) { printf("Course with ID %d not found\n", s.course_id); return; }
 
-    printf("Enter Program: ");
-    readLine(s.program, sizeof(s.program));
-
-    printf("Enter Age: ");
-    scanf("%d", &s.age);
+    printf("Enter year: ");
+    scanf("%d", &s.year);
     clearInput();
 
-    printf("Enter Semester: ");
-    scanf("%d", &s.semester);
-    clearInput();
 
     printf("Enter Phone: ");
     readLine(s.phone, sizeof(s.phone));
 
     mysql_real_escape_string(conn, name, s.name, strlen(s.name));
-    mysql_real_escape_string(conn, address, s.address, strlen(s.address));
-    mysql_real_escape_string(conn, program, s.program, strlen(s.program));
     mysql_real_escape_string(conn, phone, s.phone, strlen(s.phone));
 
     sprintf(query,
-        "INSERT INTO student (id, name, course_id, address, program, age, semester, phone) "
-        "VALUES (%d, '%s', %d, '%s', '%s', %d, %d, '%s')",
-        s.id, name, s.course_id, address, program, s.age, s.semester, phone
+        "INSERT INTO student (id, name, course_id, year, phone) "
+        "VALUES (%d, '%s', %d, %d, '%s')",
+        s.id, name, s.course_id, s.year, phone
     );
 
     if (mysql_query(conn, query)) {
@@ -195,19 +163,16 @@ void printAllStudents() {
         return;
     }
 
-    printf("\n%-5s %-20s %-7s %-15s %-5s %-8s %-11s %s\n",
-        "ID", "NAME", "COURSE", "PROGRAM", "AGE", "SEMESTER", "PHONE", "ADDRESS");
+    printf("\n%-5s %-20s %-7s %-5s %-11s \n",
+        "ID", "NAME", "COURSE","year","PHONE");
 
     for (int i = 0; i < studentCount; i++) {
-        printf("%-5d %-20s %-7d %-15s %-5d %-8d %-11s %s\n",
+        printf("%-5d %-20s %-7d %-5d %-11s \n",
             students[i].id,
             students[i].name,
             students[i].course_id,
-            students[i].program,
-            students[i].age,
-            students[i].semester,
-            students[i].phone,
-            students[i].address
+            students[i].year,
+            students[i].phone
         );
     }
 }
@@ -252,11 +217,8 @@ void updateStudent() {
         printf("\n====== UPDATE STUDENT ======\n");
         printf("1. Name\n");
         printf("2. Course ID\n");
-        printf("3. Address\n");
-        printf("4. Program\n");
-        printf("5. Age\n");
-        printf("6. Semester\n");
-        printf("7. Phone\n");
+        printf("3. year\n");
+        printf("4. phone\n");
         printf("0. Done\n");
 
         printf("Enter your choice: ");
@@ -286,51 +248,19 @@ void updateStudent() {
                     students[pos].course_id, id);
                 break;
 
-            case 3:
-                printf("Enter Address: ");
-                readLine(students[pos].address, sizeof(students[pos].address));
 
-                mysql_real_escape_string(conn, escaped,
-                    students[pos].address, strlen(students[pos].address));
+            case 3:
+                printf("Enter year: ");
+                scanf("%d", &students[pos].year);
+                clearInput();
 
                 sprintf(query,
-                    "UPDATE student SET address='%s' WHERE id=%d",
-                    escaped, id);
+                    "UPDATE student SET year=%d WHERE id=%d",
+                    students[pos].year, id);
                 break;
+
 
             case 4:
-                printf("Enter Program: ");
-                readLine(students[pos].program, sizeof(students[pos].program));
-
-                mysql_real_escape_string(conn, escaped,
-                    students[pos].program, strlen(students[pos].program));
-
-                sprintf(query,
-                    "UPDATE student SET program='%s' WHERE id=%d",
-                    escaped, id);
-                break;
-
-            case 5:
-                printf("Enter Age: ");
-                scanf("%d", &students[pos].age);
-                clearInput();
-
-                sprintf(query,
-                    "UPDATE student SET age=%d WHERE id=%d",
-                    students[pos].age, id);
-                break;
-
-            case 6:
-                printf("Enter Semester: ");
-                scanf("%d", &students[pos].semester);
-                clearInput();
-
-                sprintf(query,
-                    "UPDATE student SET semester=%d WHERE id=%d",
-                    students[pos].semester, id);
-                break;
-
-            case 7:
                 printf("Enter Phone: ");
                 readLine(students[pos].phone, sizeof(students[pos].phone));
 
@@ -351,11 +281,11 @@ void updateStudent() {
                 break;
         }
 
-        if (updateChoice >= 1 && updateChoice <= 7) {
+        if (updateChoice >= 1 && updateChoice <= 4) {
             if (mysql_query(conn, query)) {
                 printf("MySQL Error: %s\n", mysql_error(conn));
 
-                // Reload original database values after a failed update
+            
                 loadStudents();
             }
             else {
@@ -383,13 +313,13 @@ void deleteStudent() {
 
     sprintf(query, "DELETE FROM student WHERE id = %d", id);
 
-    // Delete from database first
+   
     if (mysql_query(conn, query)) {
         printf("MySQL Error: %s\n", mysql_error(conn));
         return;
     }
 
-    // Remove from array only after successful database deletion
+    
     for (int i = pos; i < studentCount - 1; i++) {
         students[i] = students[i + 1];
     }
